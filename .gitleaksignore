@@ -1,0 +1,3 @@
+# Reviewed false positive - see SECURITY-SCANNING.md.
+# oc_sk_1234567890 is a test fixture, not a real API key.
+0c9456a0a1d0e636aaa975770036de33c341a409:tests/test_api.py:generic-api-key:195

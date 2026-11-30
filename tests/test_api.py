@@ -242,7 +242,7 @@ def test_key_check_returns_model_summary(app_module, client, monkeypatch):
     )
     res = client.post(
         "/api/key-check",
-        json={"api_key": "oc_sk_1234567890", "base_url": "https://opencode.ai/inference/go"},
+        json={"api_key": "oc_sk_1234567890", "base_url": "https://opencode.ai/inference/go"},  # gitleaks:allow - test fixture
     )
     body = res.get_json()
     assert res.status_code == 200
