@@ -2,9 +2,9 @@
 
 <h1>OpenCode Go Tracker</h1>
 
-<p><strong>See your 5-hour, weekly and monthly OpenCode Go usage in a local dashboard.</strong></p>
+<p><strong>Review OpenCode Go usage on your own device, from daily CSV exports or requests you log locally.</strong></p>
 
-<p><strong><a href="#quick-start">📊 Run the dashboard</a></strong> · <a href="#go-windows-5h--week--month">⏱️ How usage windows work</a> · <a href="#command-reference">⌨️ Commands</a></p>
+<p><strong><a href="#quick-start">📊 Run the dashboard</a></strong> · <a href="#go-windows-5h--week--month">⏱️ How usage windows work</a> · <a href="Go-Tracker.html">Standalone HTML source</a></p>
 
 </div>
 
@@ -24,12 +24,12 @@
 
 </details>
 
-<p align="center"><sub>The tracker calculates these windows using synthetic requests.</sub></p>
+<p align="center"><sub>This example uses synthetic requests. Daily CSVs can show monthly and last-seven-day totals, but not the five-hour window.</sub></p>
 
 Local tracker for **OpenCode Go / Console**. Three ways to use it, one shared library:
 
 - **CLI** (`tracker.py` / `opencode-tracker`) — CSV merge, logger, proxy, session import, reports, forecasts, plans, anomalies, attribution, scheduled reports.
-- **Web dashboard** (`app.py` + `web/index.html`) — drag-drop merger, live logger, report filters, live windows, and an **Insights** tab with charts, forecast, plan comparison, anomalies, and attribution.
+- **Web dashboard** (`app.py` + `web/index.html`) — drag-drop merger, live logger, report filters, local usage-window estimates, and an **Insights** tab with charts, forecast, plan comparison, anomalies, and attribution.
 - **Standalone page** (`Go-Tracker.html`) — no server, no install: open the file and drop CSVs.
 
 No data leaves your device except the Inference API calls you make and the public model-list request used by `sync-limits`.
@@ -42,14 +42,14 @@ No data leaves your device except the Inference API calls you make and the publi
 |---|---|---|
 | **Activity → Usage** | Cost by day, model, person; **Export usage** CSV for 7/30/90 days | **CSV merger** consumes those exports |
 | **Inference API → Cost** | Every response returns `usage.cost`, `opencode.billing_source`, `list_cost`, `allowance`, `tokens{...}` | **Logger** parses and stores every field; **proxy** captures real traffic |
-| **Go** | Per-model monthly limits; 5h = 20%, weekly = 50%, monthly = 100% | **Windows report** computes live 5h/week/month usage |
+| **Go** | One allowance across paid models | **Windows report** estimates usage from local records; its per-model rows are not separate balances |
 | **Go model list API** | `GET /inference/go/v1/models` with `go.monthly_usage` | **`sync-limits`** refreshes the local limit table |
 | **OpenCode sessions** | Local `opencode.db` holds session cost/tokens | **`import-sessions`** imports metadata for attribution |
 | **Budgets → What counts** | Paid & Go extra usage count; free & Go-within-plan don't | Merger's `--billable-only`, logger's `billing_source` |
 
-Go window semantics come from <https://opencode.ai/docs/go#usage-limits>:
+See the [OpenCode Go usage limits](https://opencode.ai/docs/console/go/#usage-limits) for the provider’s rules. The local report is not an account balance:
 
-- **5-hour limit = 20%** of the model's monthly allowance. The window starts when you first use your allowance and lasts five hours.
+- **5-hour limit = 20%** of the shared monthly allowance. The window starts when you first use your allowance and lasts five hours.
 - **Weekly limit = 50%**, resetting **Monday 00:00 UTC**.
 - **Monthly limit = 100%**, resetting when a new paid period starts. The local tracker cannot see your subscription anniversary, so the reset day is configurable (`--period-start-day`, default 1).
 
@@ -92,7 +92,7 @@ opencode-tracker daemon --plan go --period-start-day 1 --report-every 24
 
 - **A. CSV Merger** — drop `usage_7d.csv` + `usage_30d.csv` (+ `90d`), pick a plan, toggle billable-only/dedupe, **Merge** → per-model table plus **totals.csv** and **detailed.csv** downloads.
 - **B. Logger** — paste an `oc_sk_...` key or choose a profile, choose Base URL, model and API family, send a message → shows `billing_source`, `cost`, `allowance`, tokens, and writes SQLite + CSV. **Check key** verifies it against `/v1/models`.
-- **Report** — filtered per-model/billing totals, current-period totals, daily trend, recent requests, plan history, session import, and the live **5h / week / month** window table. Set the **period start day** to your subscription anniversary.
+- **Report** — filtered per-model/billing totals, current-period totals, daily trend, recent requests, plan history, session import, and local **5h / week / month** estimates. Set the **period start day** to your subscription anniversary.
 - **Insights** — cost/request/cache KPIs, stacked cost chart, model mix, burn-rate forecast, Go/Plus/Teams comparison, anomalies, and attribution by project/session/member/profile/model.
 - **Help** — docs links and billing/Go/budget notes.
 
@@ -145,7 +145,7 @@ opencode-tracker import-sessions --since 2026-11-01 --no-titles
 - Auto-detects `~/.local/share/opencode/opencode.db` (and the Windows AppData locations); override with `--opencode-db` or `OPENCODE_CLIENT_DB`.
 - Re-imports are idempotent (deduplicated by message id).
 - Per-message usage is reconciled against the session aggregate so totals match.
-- Session data has no `opencode.allowance`, so imported rows carry cost/tokens but not Go allowance. Use the proxy for live limit percentages.
+- Session data has no `opencode.allowance`, so imported rows carry cost/tokens but not Go allowance. Use the proxy to record new requests for local estimates.
 - The dashboard Report tab has an **Import OpenCode sessions** button.
 
 ### Profiles and key checks
@@ -325,7 +325,7 @@ opencode-tracker report --plan go_plus --period-start-day 15
 opencode-tracker report --plan go_teams --db opencode_usage.db
 ```
 
-The report prints lifetime per-model totals, then a live window table:
+The report prints lifetime per-model totals, then per-model window estimates from the requests you logged. These rows do not show separate provider balances:
 
 ```
 Model                        5h used/limit          Week used/limit         Month used/limit  Status
@@ -334,7 +334,7 @@ kimi-k3                   $2.00/$3 (66.7%)      $3.00/$8 (40.0%)      $9.00/$15 
 
 - **5h** is anchored at the first Go request after the previous window ended — not a naive "last 5 hours".
 - **Week** starts Monday 00:00 UTC.
-- **Month** starts on `--period-start-day` (or `OPENCODE_PERIOD_START_DAY`), default 1. Set it to your subscription anniversary for accurate monthly percentages.
+- **Month** starts on `--period-start-day` (or `OPENCODE_PERIOD_START_DAY`), default 1. Set it to your subscription anniversary to align the local reporting period with your billing cycle.
 - Only rows with `allowance > 0` count. Balance/free rows are ignored.
 - `status` is `ok` (<50%), `warm` (50–80%), `near` (80–100%), `over` (≥100%), or `no-limit`.
 
@@ -363,7 +363,7 @@ The Report tab exposes the same filters as date inputs and dropdowns (options co
 opencode-tracker forecast --plan go --period-start-day 1
 ```
 
-Projects the current period from elapsed burn, estimates days until each model limit, and flags `warm` / `risk` / `over`. Confidence is low before a full day of data. The Insights tab shows the same table.
+Projects the current period from logged usage, estimates when each local per-model threshold would be reached, and flags `warm` / `risk` / `over`. Confidence is low before a full day of data. The Insights tab shows the same table.
 
 ### Plan comparison
 
@@ -371,7 +371,7 @@ Projects the current period from elapsed burn, estimates days until each model l
 opencode-tracker plan-sim --period-start-day 1
 ```
 
-Compares current allowance usage against Go / Go Plus / Go Teams per-model limits: models over, allowance overage, coverage, and whether the plan fits. It is allowance-based coverage, not a token-price quote.
+Compares logged usage with the local per-model tables for Go, Go Plus and Go Teams. Use the comparison to explore plan fit, not to read separate model balances or get a price quote.
 
 ### Plan history
 
@@ -382,7 +382,7 @@ opencode-tracker plan list
 opencode-tracker plan current
 ```
 
-Each logged/proxied request stores the active plan, and windows group by `(model, plan)`, so old percentages stay correct after an upgrade. The Report tab has a **Save plan** button.
+Each logged/proxied request stores the active plan, and windows group by `(model, plan)`, so an upgrade does not apply new plan limits retroactively to the local estimates. The Report tab has a **Save plan** button.
 
 ### Anomalies
 
